@@ -12,7 +12,7 @@ fs.writeFileSync(path.join(TMP,'page-api.html'),page);
 let calls=[];
 (async()=>{
  const b=await chromium.launch();const errs=[];
- const ctxB=await b.newContext({viewport:{width:1280,height:900}});
+ const ctxB=await b.newContext({viewport:{width:1280,height:900}});await ctxB.addInitScript(()=>{try{localStorage.setItem('nulplf.seen','1')}catch(e){}});
  await ctxB.route(API+'**',async route=>{const r=route.request();let res;
    if(r.method()==='GET'){const u=new URL(r.url());res=G.doGet({parameter:Object.fromEntries(u.searchParams)})}
    else res=G.doPost({postData:{contents:r.postData()}});
@@ -38,7 +38,7 @@ let calls=[];
  await p.setInputFiles('#sPhoto',IMG);await p.waitForTimeout(700);await p.click('#foundBtn');await p.waitForTimeout(700);
  check((await p.textContent('#foundMsg'))==='Posted as LF-0102.','staff posted LF-0102 through the API');
  const fileIds=Object.keys(env.files);check(fileIds.length===1&&env.files[fileIds[0]].sharing==='anyone_with_link/view','photo saved to Drive and shared view-only');
- check(await p.isVisible('article:has-text("LF-0102") .blurtag'),'posted photo shows with "Blurred for privacy"');
+ await p.click('#navLinks a[href="#found"]');await p.waitForTimeout(200);check(await p.isVisible('article:has-text("LF-0102") .blurtag'),'posted photo shows with "Blurred for privacy"');
  check(await p.$eval('article:has-text("LF-0102") img',i=>i.src.includes('drive.google.com/thumbnail?id='+''))&&true,'photo is loaded from Drive');
  // staff log out, student claims
  await p.click('#signBtn');await p.click('#staffOut');await p.waitForTimeout(200);

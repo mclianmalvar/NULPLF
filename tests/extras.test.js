@@ -79,7 +79,7 @@ const PAGE='file://'+path.join(TMP,'page-extras.html');
  const mk=async(opts={},hash='')=>{const c=await b.newContext({viewport:{width:1280,height:900},...opts});
    await c.route(API+'**',async route=>{const r=route.request();const res=r.method()==='GET'?G.doGet({parameter:Object.fromEntries(new URL(r.url()).searchParams)}):G.doPost({postData:{contents:r.postData()}});
      await route.fulfill({status:200,contentType:'application/json',headers:{'access-control-allow-origin':'*'},body:res.content})});
-   const p=await c.newPage();p.on('pageerror',e=>errs.push(e.message));p.on('dialog',d=>d.accept());await p.goto(PAGE+hash);await p.waitForTimeout(600);return p};
+   await c.addInitScript(()=>{try{localStorage.setItem('nulplf.seen','1')}catch(e){}});const p=await c.newPage();p.on('pageerror',e=>errs.push(e.message));p.on('dialog',d=>d.accept());await p.goto(PAGE+hash);await p.waitForTimeout(600);return p};
  const staffIn=async p=>{await p.click('#footStaff');await p.fill('#aUser','admin');await p.fill('#aPass','OfficePass2026');await p.click('#aBtn');await p.waitForTimeout(600)};
 
  // kept-until line, visit counted once per session
@@ -99,10 +99,9 @@ const PAGE='file://'+path.join(TMP,'page-extras.html');
  const copied=await stu.evaluate(()=>navigator.clipboard.readText());
  check(copied.endsWith('#item-'+it4.id)&&(await stu.textContent('#toast')).includes('Link copied'),'Share copies a link to the item');
 
- // opening a shared link scrolls to the item and highlights it
+ // opening a shared link opens the Item detail tab for that item
  const shared=await mk({},'#item-'+it4.id);
- const hl=await shared.evaluate(id=>{const e=document.getElementById('item-'+id);const r=e.getBoundingClientRect();return {hl:e.classList.contains('hl'),inView:r.top>=0&&r.bottom<=innerHeight}},it4.id);
- check(hl.hl&&hl.inView,'a shared link scrolls to the item and highlights it');
+ check(await shared.isVisible('#detail')&&(await shared.textContent('#dTitle')).includes('Car keys')&&await shared.isVisible('#detail [data-claim="'+it4.id+'"]'),'a shared link opens the item\'s detail tab with a claim button');
  const gone=await mk({},'#item-i000000000000');
  check((await gone.textContent('#toast')).includes("isn't on the board"),'a link to a removed item explains it is gone');
 
