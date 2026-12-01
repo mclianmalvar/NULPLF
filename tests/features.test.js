@@ -12,19 +12,19 @@ fs.writeFileSync(path.join(TMP,'page-new.html'),fs.readFileSync(path.join(ROOT,'
    await c.route(API+'**',async route=>{const r=route.request();const res=r.method()==='GET'?G.doGet({parameter:Object.fromEntries(new URL(r.url()).searchParams)}):G.doPost({postData:{contents:r.postData()}});
      await route.fulfill({status:200,contentType:'application/json',headers:{'access-control-allow-origin':'*'},body:res.content})});
    await c.route('https://drive.google.com/thumbnail**',r=>r.fulfill({status:200,contentType:'image/png',body:fs.readFileSync(IMG)}));
-   await c.addInitScript(()=>{try{localStorage.setItem('nulplf.seen','1')}catch(e){}});const p=await c.newPage();p.on('pageerror',e=>errs.push(e.message));p.on('dialog',d=>d.accept());await p.goto('file://'+path.join(TMP,'page-new.html'));await p.waitForTimeout(500);return p};
+   const p=await c.newPage();p.on('pageerror',e=>errs.push(e.message));p.on('dialog',d=>d.accept());await p.goto('file://'+path.join(TMP,'page-new.html'));await p.waitForTimeout(500);if(await p.isVisible('#ovSign'))await p.click('#skipSign');return p};
  const signIn=async(p,name,no,contact)=>{await p.click('#signBtn');await p.click('#tabStu');await p.fill('#pName',name);await p.fill('#pNo',no);await p.fill('#pContact',contact);await p.click('#pBtn');await p.waitForTimeout(150)};
  const staffIn=async p=>{await p.click('#footStaff');await p.fill('#aUser','admin');await p.fill('#aPass','OfficePass2026');await p.click('#aBtn');await p.waitForTimeout(500)};
  // --- student files a lost-item report with an email -> email alerts on
  const stu=await mk();
  await signIn(stu,'Ana Lim','2025-200001','ana@example.edu');
- await stu.click('#navLinks a[href="#report"]');await stu.waitForTimeout(200);await stu.selectOption('#lCat','Calculator');await stu.fill('#lItem','Casio fx-991');await stu.fill('#lDesc','My name on the back');await stu.check('#lConsent');await stu.click('#lostBtn');await stu.waitForTimeout(400);
+ await stu.click('#navLinks a[href="#report"]');await stu.waitForSelector('#report.on');await stu.waitForTimeout(150);await stu.selectOption('#lCat','Calculator');await stu.fill('#lItem','Casio fx-991');await stu.fill('#lDesc','My name on the back');await stu.check('#lConsent');await stu.click('#lostBtn');await stu.waitForTimeout(400);
  check((await stu.textContent('#lostMsg')).includes("We'll email ana@example.edu"),'report with email turns on match alerts');
  check(env.sheets.Reports.data[1][2]==='ana@example.edu'&&env.sheets.Reports.data[1][3]==='Calculator','report saved in the Reports tab');
- await stu.click('#navLinks a[href="#mine"]');await stu.waitForTimeout(200);check(await stu.isVisible('text=Email alerts on'),'My requests shows "Email alerts on"');
+ await stu.click('#navLinks a[href="#mine"]');await stu.waitForSelector('#mine.on');await stu.waitForTimeout(150);check(await stu.isVisible('text=Email alerts on'),'My requests shows "Email alerts on"');
  // a student with only a mobile number: report stays on the phone
  const stu2=await mk();await signIn(stu2,'Ben Cruz','2025-200002','0917 000 0000');
- await stu2.click('#navLinks a[href="#report"]');await stu2.waitForTimeout(200);await stu2.selectOption('#lCat','Calculator');await stu2.fill('#lItem','Calculator');await stu2.fill('#lDesc','Gray');await stu2.check('#lConsent');await stu2.click('#lostBtn');await stu2.waitForTimeout(300);
+ await stu2.click('#navLinks a[href="#report"]');await stu2.waitForSelector('#report.on');await stu2.waitForTimeout(150);await stu2.selectOption('#lCat','Calculator');await stu2.fill('#lItem','Calculator');await stu2.fill('#lDesc','Gray');await stu2.check('#lConsent');await stu2.click('#lostBtn');await stu2.waitForTimeout(300);
  check((await stu2.textContent('#lostMsg')).includes('Sign in with an email')&&env.sheets.Reports.getLastRow()===2,'report without an email stays on the phone only');
  // --- staff posts a matching item -> Ana gets a match email (once)
  const st=await mk();await staffIn(st);
@@ -49,12 +49,12 @@ fs.writeFileSync(path.join(TMP,'page-new.html'),fs.readFileSync(path.join(ROOT,'
  check(!!env.sheets.Items.data[1][8],'edit can add a new photo');
  await st.click('[data-edit]');await st.click('#editCancel');check((await st.textContent('#fTitle'))==='Post a found item','Cancel editing resets the form');
  // --- two students claim; staff sees item photo + both claims; approve one
- await stu.reload();await stu.waitForTimeout(500);await stu.click('#navLinks a[href="#found"]');await stu.waitForTimeout(200);
+ await stu.reload();await stu.waitForTimeout(900);await stu.click('#navLinks a[href="#found"]');await stu.waitForSelector('#found.on');await stu.waitForTimeout(150);
  await stu.click('article:has-text("LF-0101") [data-claim]');await stu.fill('#cProof','My name ANA LIM is scratched on the back');await stu.check('#cConsent');await stu.click('#cBtn');await stu.waitForTimeout(400);
  check((await stu.textContent('#cMsg')).includes("we'll email ana@example.edu with the result"),'claim message promises an email');
  await stu.keyboard.press('Escape');
  check(await stu.isVisible('article:has-text("LF-0101") button:has-text("Claim sent")'),'board shows "Claim sent" for your own claim');
- await stu2.reload();await stu2.waitForTimeout(500);await stu2.click('#navLinks a[href="#found"]');await stu2.waitForTimeout(200);
+ await stu2.reload();await stu2.waitForTimeout(900);await stu2.click('#navLinks a[href="#found"]');await stu2.waitForSelector('#found.on');await stu2.waitForTimeout(150);
  check(await stu2.isVisible('article:has-text("LF-0101") [data-claim]'),'another student can still click "This is mine" on a pending item');
  await stu2.click('article:has-text("LF-0101") [data-claim]');await stu2.fill('#cProof','gray calculator');await stu2.check('#cConsent');await stu2.click('#cBtn');await stu2.waitForTimeout(400);
  check((await stu2.textContent('#cMsg')).includes('check My activity'),'student without email is told to check My activity');
@@ -75,7 +75,7 @@ fs.writeFileSync(path.join(TMP,'page-new.html'),fs.readFileSync(path.join(ROOT,'
  await st.reload();await st.waitForTimeout(600);await st.click('tr:has-text("Black umbrella") [data-release]');await st.waitForTimeout(600);
  check(env.mail.some(m=>m.to==='cara@example.edu'&&/Update on your claim/.test(m.subject)),'Mark claimed closes open claims and emails the claimant');
  // --- Stop alerts deletes the report
- await stu.click('#navLinks a[href="#mine"]');await stu.waitForTimeout(200);await stu.click('[data-unreport]');await stu.waitForTimeout(400);
+ await stu.click('#navLinks a[href="#mine"]');await stu.waitForSelector('#mine.on');await stu.waitForTimeout(150);await stu.click('[data-unreport]');await stu.waitForTimeout(400);
  check(env.sheets.Reports.getLastRow()<=1&&!(await stu.isVisible('text=Email alerts on')),'Stop alerts deletes the report from the sheet');
  // --- reports older than 30 days are deleted
  G.doPost({postData:{contents:JSON.stringify({action:'report',name:'Old One',email:'old@example.edu',cat:'Bag',date:'2026-10-01',item:'Bag',place:'',consent:true})}});

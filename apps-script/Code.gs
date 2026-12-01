@@ -8,9 +8,6 @@
  *                and the details are deleted 30 days after a claim is closed.
  *   Reports tab  lost-item reports from students who want an email when a possible match
  *                is posted. Deleted after 30 days, or when the student stops alerts.
- *   Turnins tab  "Report a found item" notices from students. Only staff can read them.
- *                Staff post the item themselves once it's handed in; the student's details
- *                are deleted 30 days after the notice is closed.
  *
  * Emails (sent from the Google account that owns this sheet):
  *   staff     get one for every new claim (NULPLF > Set alert email to change the address)
@@ -34,10 +31,9 @@ const REMIND_AFTER_DAYS = 3;             // approved but not picked up after thi
 const ITEM_COLS = ["id", "tag", "name", "cat", "place", "date", "desc", "status", "photoId", "blurred", "postedAt", "releasedAt"];
 const CLAIM_COLS = ["cid", "itemId", "itemName", "tag", "name", "studentNo", "contact", "proof", "consent", "status", "at", "decidedAt", "purged", "pickedUpAt", "remindedAt"];
 const REPORT_COLS = ["rid", "name", "email", "cat", "date", "item", "place", "at", "notified"];
-const TURNIN_COLS = ["tid", "item", "cat", "place", "date", "desc", "name", "studentNo", "contact", "consent", "status", "at", "decidedAt", "tag", "purged"];
-const MAX_TURNINS_PER_STUDENT = 5;       // open "found item" notices one student can have at a time
 const VISIT_COLS = ["date", "visits"];   // how many times the site was opened each day; who opened it is not recorded
-const CATS = ["ID", "Umbrella", "Charger", "Tumbler", "Calculator", "Flash drive", "Notebook", "Earphones", "Bag", "Wallet", "Keys", "Phone", "Eyeglasses", "Clothing", "Book", "Other"];
+const CATS = ["ID", "Umbrella", "Charger", "Tumbler", "Calculator", "Flash drive", "Notebook", "Earphones", "Bag", "Wallet", "Keys", "Phone", "Laptop", "Tablet", "Eyeglasses", "Clothing", "Book", "Other"];
+const GADGET_CATS = ["Phone", "Laptop", "Tablet", "Earphones"];   // owners must prove it's theirs at pickup (unlock it in front of staff)
 const PLACES = ["Main lobby", "Library", "Canteen", "Gym", "Computer labs", "Classrooms, 2nd floor", "Classrooms, 3rd floor", "Classrooms, 4th floor", "Comfort rooms", "Parking area", "Other"];
 
 /* ===================== Sheet menu and one-time setup ===================== */
@@ -53,7 +49,7 @@ function onOpen() {
 function setup() {
   autoSetup_();
   photoFolder_();
-  tell_("The Items, Claims, Reports, Visits and Turnins tabs are ready. Next: NULPLF > Set staff login.");
+  tell_("The Items, Claims, Reports and Visits tabs are ready. Next: NULPLF > Set staff login.");
 }
 
 // Also runs by itself the first time the website calls the API, so the menu step is optional.
@@ -63,7 +59,6 @@ function autoSetup_() {
   if (!ss.getSheetByName("Claims")) prepareSheet_(ss, "Claims", CLAIM_COLS);
   if (!ss.getSheetByName("Reports")) prepareSheet_(ss, "Reports", REPORT_COLS);
   if (!ss.getSheetByName("Visits")) prepareSheet_(ss, "Visits", VISIT_COLS);
-  if (!ss.getSheetByName("Turnins")) prepareSheet_(ss, "Turnins", TURNIN_COLS);
   fixHeaders_();
   try {
     if (!ScriptApp.getProjectTriggers().some(t => t.getHandlerFunction() === "purgeOldClaims")) {
@@ -82,8 +77,7 @@ function prepareSheet_(ss, name, cols) {
 // Sheets made by an older version miss the newer columns (for example pickedUpAt in Claims): add their names.
 function fixHeaders_() {
   const ss = SpreadsheetApp.getActive();
-  if (!ss.getSheetByName("Turnins")) prepareSheet_(ss, "Turnins", TURNIN_COLS);
-  [["Items", ITEM_COLS], ["Claims", CLAIM_COLS], ["Reports", REPORT_COLS], ["Visits", VISIT_COLS], ["Turnins", TURNIN_COLS]].forEach(([name, cols]) => {
+  [["Items", ITEM_COLS], ["Claims", CLAIM_COLS], ["Reports", REPORT_COLS], ["Visits", VISIT_COLS]].forEach(([name, cols]) => {
     const sh = ss.getSheetByName(name);
     if (!sh) return;
     const head = sh.getRange(1, 1, 1, cols.length).getValues()[0];
@@ -144,7 +138,7 @@ function doGet(e) {
   }
 }
 
-// POST { action: "claim" | "status" | "report" | "unreport" | "turnin" | "visit" | "login" | "staff", ... }
+// POST { action: "claim" | "status" | "report" | "unreport" | "visit" | "login" | "staff", ... }
 function doPost(e) {
   let req;
   try { req = JSON.parse(e.postData.contents); } catch (err) { return out_({ ok: false, error: "bad_request" }); }
@@ -153,7 +147,6 @@ function doPost(e) {
     if (req.action === "status") return out_(statuses_(req));
     if (req.action === "report") return out_(report_(req));
     if (req.action === "unreport") return out_(unreport_(req));
-    if (req.action === "turnin") return out_(turnin_(req));
     if (req.action === "visit") return out_(visit_());
     if (req.action === "login") return out_(login_(req));
     if (req.action === "staff") return out_(staff_(req));
@@ -236,16 +229,11 @@ function claim_(req) {
 function statuses_(req) {
   const want = (Array.isArray(req.cids) ? req.cids : []).slice(0, 50).map(c => str_(c, 20));
   const out = {};
-  if (want.length) rows_("Claims", CLAIM_COLS).forEach(c => {
+  rows_("Claims", CLAIM_COLS).forEach(c => {
     const id = str_(c.cid);
     if (id && want.indexOf(id) >= 0) out[id] = { status: cstatus_(c.status), decidedAt: iso_(c.decidedAt), purged: bool_(c.purged) };
   });
-  const wantT = (Array.isArray(req.tids) ? req.tids : []).slice(0, 50).map(t => str_(t, 20)), turnins = {};
-  if (wantT.length) rows_("Turnins", TURNIN_COLS).forEach(t => {
-    const id = str_(t.tid);
-    if (id && wantT.indexOf(id) >= 0) turnins[id] = { status: tstatus_(t.status), tag: str_(t.tag, 20), decidedAt: iso_(t.decidedAt) };
-  });
-  return { ok: true, statuses: out, turnins };
+  return { ok: true, statuses: out };
 }
 
 /* ----- public: lost-item reports for match alerts ----- */
@@ -276,30 +264,6 @@ function unreport_(req) {
     if (r) sheet_("Reports").deleteRow(r._row);
     return { ok: true };
   });
-}
-
-/* ----- public: "I found something" notices. Only staff post items, after the item is handed in. ----- */
-
-function turnin_(req) {
-  const name = str_(req.name, 80), no = str_(req.studentNo, 20), contact = str_(req.contact, 120), item = str_(req.item, 120);
-  if (req.consent !== true) return { ok: false, error: "no_consent" };
-  if (name.length < 2 || !/^\d{4}-\d{4,8}$/.test(no) || contact.length < 3 || !item) return { ok: false, error: "missing_fields" };
-  const res = withLock_(() => {
-    const open = rows_("Turnins", TURNIN_COLS).filter(t => str_(t.studentNo) === no && tstatus_(t.status) === "pending").length;
-    if (open >= MAX_TURNINS_PER_STUDENT) return { ok: false, error: "too_many" };
-    const t = {
-      tid: "TI-" + Utilities.getUuid().replace(/-/g, "").slice(0, 8).toUpperCase(),
-      item, cat: pick_(req.cat, CATS), place: str_(req.place, 80), date: day_(req.date), desc: str_(req.desc, 500),
-      name, studentNo: no, contact, consent: true, status: "pending", at: new Date().toISOString(), decidedAt: "", tag: "", purged: false
-    };
-    add_("Turnins", TURNIN_COLS, t);
-    return { ok: true, t };
-  });
-  if (!res.ok) return res;
-  send_(alertEmail_(), "Found item on the way: " + res.t.item,
-    res.t.name + " found " + res.t.item + " (" + res.t.place + ", " + res.t.date + ") and will bring it to the Security Office.\n\n" +
-    "Once it's handed in, open the Security Office dashboard and click \"Received: post it\":\n" + SITE_URL + "\n\nNULPLF Lost and Found");
-  return { ok: true, tid: res.t.tid };
 }
 
 /* ----- public: visit counter (a number per day, nothing about who visited) ----- */
@@ -352,7 +316,6 @@ function staff_(req) {
       return {
         ok: true,
         claims: rows_("Claims", CLAIM_COLS).filter(c => str_(c.cid)).map(staffClaim_),
-        turnins: rows_("Turnins", TURNIN_COLS).filter(t => str_(t.tid)).map(staffTurnin_),
         sheetUrl: SpreadsheetApp.getActive().getUrl(), // staff only: for the "Open Google Sheet" button
         mail: mailStatus_(),
         visits: visitStats_()
@@ -363,29 +326,9 @@ function staff_(req) {
     case "pickup": return pickup_(req);
     case "release": return releaseItem_(req.itemId);
     case "remove": return removeItem_(req.itemId);
-    case "dismiss": return dismissTurnin_(req.tid);
     case "logout": cache.remove(key); return { ok: true };
   }
   return { ok: false, error: "unknown_action" };
-}
-
-function staffTurnin_(t) {
-  const purged = bool_(t.purged);
-  return {
-    tid: str_(t.tid), item: str_(t.item, 120), cat: pick_(t.cat, CATS), place: str_(t.place, 80), date: day_(t.date), desc: str_(t.desc, 500),
-    name: purged ? "" : str_(t.name), studentNo: purged ? "" : str_(t.studentNo), contact: purged ? "" : str_(t.contact),
-    status: tstatus_(t.status), at: iso_(t.at), decidedAt: iso_(t.decidedAt), tag: str_(t.tag, 20), purged
-  };
-}
-
-// The item never arrived, or it was a duplicate: close the notice without posting.
-function dismissTurnin_(tid) {
-  return withLock_(() => {
-    const t = rows_("Turnins", TURNIN_COLS).filter(x => str_(x.tid) === str_(tid, 20))[0];
-    if (!t) return { ok: false, error: "not_found" };
-    if (tstatus_(t.status) === "pending") { t.status = "dismissed"; t.decidedAt = new Date().toISOString(); save_("Turnins", TURNIN_COLS, t); }
-    return { ok: true };
-  });
 }
 
 function staffClaim_(c) {
@@ -436,11 +379,6 @@ function postItem_(req) {
       postedAt: new Date().toISOString(), releasedAt: ""
     };
     add_("Items", ITEM_COLS, row);
-    const tid = str_(req.tid, 20);
-    if (tid) {
-      const t = rows_("Turnins", TURNIN_COLS).filter(x => str_(x.tid) === tid)[0];
-      if (t && tstatus_(t.status) === "pending") { t.status = "posted"; t.tag = row.tag; t.decidedAt = row.postedAt; save_("Turnins", TURNIN_COLS, t); }
-    }
     return row;
   });
   notifyMatches_(it);
@@ -546,13 +484,6 @@ function purgeOldClaims() {
         save_("Claims", CLAIM_COLS, c);
       }
     });
-    rows_("Turnins", TURNIN_COLS).forEach(t => {          // closed (or never brought in) 30 days ago: delete the student's details
-      const when = Date.parse(iso_(t.decidedAt)) || Date.parse(iso_(t.at));
-      if (!str_(t.tid) || bool_(t.purged) || !when || when > cutoff) return;
-      if (tstatus_(t.status) === "pending") { t.status = "dismissed"; t.decidedAt = new Date().toISOString(); }
-      t.name = ""; t.studentNo = ""; t.contact = ""; t.purged = true;
-      save_("Turnins", TURNIN_COLS, t);
-    });
     rows_("Reports", REPORT_COLS).reverse().forEach(r => {   // bottom-up so row numbers stay right
       const at = Date.parse(iso_(r.at));
       if (str_(r.rid) && at && at <= cutoff) sheet_("Reports").deleteRow(r._row);
@@ -593,13 +524,22 @@ function notifyClaimant_(c, status) {
     send_(to, "Approved: pick up your " + str_(c.itemName),
       "Hi " + first_(c.name) + ",\n\nGood news: your claim for " + item + " was approved.\n\n" +
       "Pick it up at " + OFFICE_INFO + ". Bring your NU ID and your claim reference " + str_(c.cid) + ".\n\n" +
-      SITE_URL + "\n\nNULPLF Lost and Found");
+      gadgetNote_(c) + SITE_URL + "\n\nNULPLF Lost and Found");
   } else {
     send_(to, "Update on your claim for " + str_(c.itemName),
       "Hi " + first_(c.name) + ",\n\nYour claim for " + item + " wasn't approved.\n\n" +
       "If you think this is a mistake, visit " + OFFICE_INFO + " and mention reference " + str_(c.cid) + ".\n\n" +
       SITE_URL + "\n\nNULPLF Lost and Found");
   }
+}
+
+// Phones, laptops, tablets and earphones: staff check ownership at the office before releasing them.
+function gadgetNote_(c) {
+  const it = findItem_(c.itemId);
+  const cat = it ? pick_(it.cat, CATS) : "";
+  if (GADGET_CATS.indexOf(cat) < 0) return "";
+  return "Because this is a " + cat.toLowerCase() + ", staff need to make sure it's really yours before releasing it. " +
+    "Be ready to unlock it in front of them (passcode, fingerprint or face), and bring the box, receipt or charger if you still have them.\n\n";
 }
 
 // Emails students whose lost-item report matches a newly posted item (same category, lost on or before the found date).
@@ -755,11 +695,6 @@ function status_(v) {
 function cstatus_(v) {
   const s = str_(v, 20).toLowerCase();
   return s === "approved" || s === "rejected" ? s : "pending";
-}
-
-function tstatus_(v) {
-  const s = str_(v, 20).toLowerCase();
-  return s === "posted" || s === "dismissed" ? s : "pending";
 }
 
 function pick_(v, list) {

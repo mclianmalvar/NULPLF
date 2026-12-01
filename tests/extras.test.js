@@ -79,7 +79,7 @@ const PAGE='file://'+path.join(TMP,'page-extras.html');
  const mk=async(opts={},hash='')=>{const c=await b.newContext({viewport:{width:1280,height:900},...opts});
    await c.route(API+'**',async route=>{const r=route.request();const res=r.method()==='GET'?G.doGet({parameter:Object.fromEntries(new URL(r.url()).searchParams)}):G.doPost({postData:{contents:r.postData()}});
      await route.fulfill({status:200,contentType:'application/json',headers:{'access-control-allow-origin':'*'},body:res.content})});
-   await c.addInitScript(()=>{try{localStorage.setItem('nulplf.seen','1')}catch(e){}});const p=await c.newPage();p.on('pageerror',e=>errs.push(e.message));p.on('dialog',d=>d.accept());await p.goto(PAGE+hash);await p.waitForTimeout(600);return p};
+   const p=await c.newPage();p.on('pageerror',e=>errs.push(e.message));p.on('dialog',d=>d.accept());await p.goto(PAGE+hash);await p.waitForTimeout(600);if(await p.isVisible('#ovSign'))await p.click('#skipSign');return p};
  const staffIn=async p=>{await p.click('#footStaff');await p.fill('#aUser','admin');await p.fill('#aPass','OfficePass2026');await p.click('#aBtn');await p.waitForTimeout(600)};
 
  // kept-until line, visit counted once per session

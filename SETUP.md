@@ -57,11 +57,6 @@ With `API_URL` empty, the page runs in demo mode with sample items and the demo 
 - The **Claims** tab holds students' names, student numbers and contact details. Share the sheet
   only with Security Office staff (Share → add their emails). Details are cleared automatically
   30 days after a claim is closed.
-- **Found-item notices:** students use **Report found item** to tell the office they found
-  something. Notices go to the **Turnins** tab and to **Pending posts** on the Security Office
-  dashboard; they never appear on the board by themselves. When the student hands the item in,
-  click **Received: post it**, check the form, add a photo and post it. Click **Dismiss** if the
-  item never arrives. Students' details are cleared 30 days after a notice is closed.
 - Photos are saved in a Drive folder called **NULPLF photos**, shared view-only by link so the
   page can show them. IDs and wallets are blurred before they're uploaded.
 
@@ -92,8 +87,3 @@ With `API_URL` empty, the page runs in demo mode with sample items and the demo 
 After editing `Code.gs`: **Deploy → Manage deployments → pencil icon → Version: New version →
 Deploy**. If Google asks for permission again (for example, to send email), click **Allow**.
 The `/exec` link stays the same, so the website doesn't need changing.
-
-**December 2026 update (Report found item):** paste the new `apps-script/Code.gs` into Apps Script,
-click **Save**, then deploy a new version as above. The **Turnins** tab is created by itself the
-next time the site loads. Until you redeploy, everything else works, but students' "Report found
-item" notices can't be sent.

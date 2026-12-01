@@ -12,7 +12,7 @@ fs.writeFileSync(path.join(TMP,'page-api.html'),page);
 let calls=[];
 (async()=>{
  const b=await chromium.launch();const errs=[];
- const ctxB=await b.newContext({viewport:{width:1280,height:900}});await ctxB.addInitScript(()=>{try{localStorage.setItem('nulplf.seen','1')}catch(e){}});
+ const ctxB=await b.newContext({viewport:{width:1280,height:900}});
  await ctxB.route(API+'**',async route=>{const r=route.request();let res;
    if(r.method()==='GET'){const u=new URL(r.url());res=G.doGet({parameter:Object.fromEntries(u.searchParams)})}
    else res=G.doPost({postData:{contents:r.postData()}});
@@ -21,7 +21,7 @@ let calls=[];
  await ctxB.route('https://drive.google.com/thumbnail**',route=>route.fulfill({status:200,contentType:'image/png',body:fs.readFileSync(IMG)}));
  const p=await ctxB.newPage();p.on('pageerror',e=>errs.push(e.message));p.on('console',m=>m.type()==='error'&&errs.push(m.text()));
  p.on('dialog',d=>d.accept());
- await p.goto('file://'+path.join(TMP,'page-api.html'));await p.waitForTimeout(600);
+ await p.goto('file://'+path.join(TMP,'page-api.html'));await p.waitForTimeout(600);if(await p.isVisible('#ovSign'))await p.click('#skipSign');
  const note=await p.textContent('#srcNote');check(note.startsWith('Posted by the Security Office'),'page pulled items from the API: '+note);
  check(await p.isVisible('text=LF-0101'),'hand-typed sheet row got tag LF-0101 and shows on the board');
  check(env.sheets.Items.data[1][3]==='Umbrella'&&env.sheets.Items.data[1][5]==='2026-11-20','hand-typed row normalised in the sheet (category, date)');
@@ -38,7 +38,7 @@ let calls=[];
  await p.setInputFiles('#sPhoto',IMG);await p.waitForTimeout(700);await p.click('#foundBtn');await p.waitForTimeout(700);
  check((await p.textContent('#foundMsg'))==='Posted as LF-0102.','staff posted LF-0102 through the API');
  const fileIds=Object.keys(env.files);check(fileIds.length===1&&env.files[fileIds[0]].sharing==='anyone_with_link/view','photo saved to Drive and shared view-only');
- await p.click('#navLinks a[href="#found"]');await p.waitForTimeout(200);check(await p.isVisible('article:has-text("LF-0102") .blurtag'),'posted photo shows with "Blurred for privacy"');
+ await p.click('#navLinks a[href="#found"]');await p.waitForSelector('#found.on');await p.waitForTimeout(150);check(await p.isVisible('article:has-text("LF-0102") .blurtag'),'posted photo shows with "Blurred for privacy"');
  check(await p.$eval('article:has-text("LF-0102") img',i=>i.src.includes('drive.google.com/thumbnail?id='+''))&&true,'photo is loaded from Drive');
  // staff log out, student claims
  await p.click('#signBtn');await p.click('#staffOut');await p.waitForTimeout(200);
